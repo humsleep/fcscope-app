@@ -105,6 +105,38 @@ final class AuthManager {
         Haptic.success()
     }
 
+    /// 로그인 실패를 화면 문구로 바꾼다. nil = 보여 줄 것 없음(사용자가 직접 닫음).
+    ///
+    /// Supabase 가 프로젝트를 제한하면(2026-12 DB 용량 초과 장애) Google 창 안에 JSON 오류 페이지만 뜨고,
+    /// 사용자가 창을 닫으면 앱엔 "취소(WebAuthenticationSession 오류 1)"만 돌아왔다.
+    /// 그래서 실패·취소 때마다 인증 서버 상태를 한 번 확인해, 서버 탓이면 점검 안내를 띄운다.
+    func loginFailureMessage(for error: Error) async -> String? {
+        let cancelled = Self.isCancel(error)
+        switch await authServerHealth() {
+        case .down: return AuthError.serverDown.errorDescription
+        case .unreachable: return cancelled ? nil : APIError.network(error).errorDescription
+        case .ok: return cancelled ? nil : error.localizedDescription
+        }
+    }
+
+    private static func isCancel(_ error: Error) -> Bool {
+        if let e = error as? ASWebAuthenticationSessionError, e.code == .canceledLogin { return true }
+        if let e = error as? ASAuthorizationError, e.code == .canceled { return true }
+        return false
+    }
+
+    private enum AuthHealth { case ok, down, unreachable }
+
+    /// GoTrue 상태 확인 — 제한된 프로젝트는 402, 장애는 5xx 를 준다.
+    private func authServerHealth() async -> AuthHealth {
+        guard let base = AppConfig.supabaseURL, let key = AppConfig.supabaseAnonKey else { return .ok }
+        var req = URLRequest(url: base.appendingPathComponent("auth/v1/health"), timeoutInterval: 5)
+        req.setValue(key, forHTTPHeaderField: "apikey")
+        guard let (_, resp) = try? await URLSession.shared.data(for: req),
+              let status = (resp as? HTTPURLResponse)?.statusCode else { return .unreachable }
+        return status == 402 || status >= 500 ? .down : .ok
+    }
+
     func signOut() async {
         try? await client?.auth.signOut()
         user = nil
@@ -148,10 +180,11 @@ final class AuthManager {
     }
 
     enum AuthError: LocalizedError {
-        case notConfigured, appleFailed, deleteCancelled
+        case notConfigured, appleFailed, deleteCancelled, serverDown
         var errorDescription: String? {
             switch self {
             case .notConfigured: return "로그인 준비 중이에요. 전적 검색·스쿼드·픽 랭킹은 로그인 없이 쓸 수 있어요."
+            case .serverDown: return "지금 로그인 서버를 점검하고 있어요. 잠시 후 다시 시도해 주세요. 전적 검색·스쿼드·픽 랭킹은 로그인 없이 쓸 수 있어요."
             case .appleFailed: return "Apple 로그인에 실패했어요."
             case .deleteCancelled: return "Apple 확인을 취소해 계정 삭제를 멈췄어요."
             }
