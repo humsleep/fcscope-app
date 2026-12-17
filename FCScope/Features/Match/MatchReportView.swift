@@ -114,6 +114,10 @@ struct MatchReportView: View {
                 // 바로 앞 화면이 그 전적이면 뒤로 가고, 딥링크 등으로 들어왔을 때만 새로 연다.
                 Button { if fromRecord { dismiss() } else { router.push(.user(m.me.nickname)) } } label: { Text("← \(m.me.nickname) 전적으로").fcFont(13).foregroundStyle(FC.muted).frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain)
                 Spacer()
+                // 다시 만날 상대를 바로 읽어 두게(STRATEGY Phase 1 #4)
+                if let o = m.opponent {
+                    Button { router.push(.scout(o.nickname)) } label: { Text("\(o.nickname) 분석 →").fcFont(13, weight: .semibold).foregroundStyle(FC.tint).lineLimit(1).frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain)
+                }
             }
         }.padding(16)
     }

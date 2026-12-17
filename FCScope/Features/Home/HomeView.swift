@@ -64,6 +64,7 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 14) {
                 // 내 폼·즐겨찾기·급상승·배너는 홈("오늘의 피온", TodayView)으로 옮겼다(2026-11 탭 재편). 이 탭은 검색 전용.
                 if prefs.myNickname == nil, let demo = vm.state.value?.demoNickname { demoCard(demo) }
+                scoutCard
                 if !prefs.recentSearches.isEmpty { recentSection }
                 if let home = vm.state.value {
                     if !home.liveSearches.isEmpty { liveChips(home.liveSearches) }
@@ -174,6 +175,25 @@ struct HomeView: View {
                         Text("구단주 \(nick)의 실제 전적·슛맵·진단이에요. 로그인 없이 바로 봐요.").fcFont(13).foregroundStyle(FC.muted)
                     }
                     Spacer()
+                    Image(systemName: "chevron.right").fcFont(12).foregroundStyle(FC.muted)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// 경기 전 상대 분석 진입 — 검색은 "그 사람 전적", 이건 "그 사람 상대하는 법"(STRATEGY Phase 1 #4)
+    private var scoutCard: some View {
+        Button { router.push(.scout(nil)) } label: {
+            Panel(highlight: FC.lose.opacity(0.35)) {
+                HStack(spacing: 12) {
+                    Image(systemName: "scope").font(.system(size: 22, weight: .semibold)).foregroundStyle(FC.lose)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("경기 전 상대 분석").fcFont(17, weight: .bold).foregroundStyle(FC.ink)
+                        Text("상대가 언제 넣고 언제 먹히는지, 누가 골을 넣는지 미리 봐요.").fcFont(13).foregroundStyle(FC.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 4)
                     Image(systemName: "chevron.right").fcFont(12).foregroundStyle(FC.muted)
                 }
             }

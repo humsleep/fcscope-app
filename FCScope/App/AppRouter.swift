@@ -16,6 +16,8 @@ enum Route: Hashable {
     case league
     /// 계산기 허브(스쿼드 분석·수수료·공식 도구)
     case calculators
+    /// 경기 전 상대 분석 — opponent 가 있으면 바로 분석한다(딥링크 fcscope://scout/<상대>)
+    case scout(String?)
 }
 
 /// 홈("오늘의 피온") · 전적(home — 예전 홈 검색 화면) · 선수(meta) · 스쿼드 · 커뮤니티.
@@ -114,6 +116,7 @@ final class AppRouter {
             }
         case "me": tab = .today; todayPath.append(Route.me)
         case "league": tab = .today; todayPath.append(Route.league)
+        case "scout": tab = .home; homePath.append(Route.scout(parts.count > 1 ? parts[1].removingPercentEncoding ?? parts[1] : nil))
         default: tab = .today
         }
     }
@@ -142,6 +145,7 @@ struct RouteView: View {
         case .me: "me"
         case .league: "league"
         case .calculators: "calculators"
+        case .scout: "scout"
         }
     }
     @ViewBuilder private var content: some View {
@@ -155,6 +159,7 @@ struct RouteView: View {
         case .me: MyPageView()
         case .league: LeagueView()
         case .calculators: CalculatorHubView()
+        case .scout(let opp): ScoutView(opponent: opp)
         }
     }
 }
