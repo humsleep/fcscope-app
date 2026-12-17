@@ -6,8 +6,8 @@ FC온라인 전적·스쿼드 도구 [FC Scope](https://www.fcscope.xyz) 의 **i
 
 | 저장소 | 위치 | 내용 |
 |---|---|---|
-| 웹 | [humsleep/fconline](https://github.com/humsleep/fconline) (GitHub) | 웹(Next.js) + 앱이 호출하는 `/api/v1` 백엔드 |
-| 앱 | [humsleep/fcscope](https://github.com/humsleep/fcscope) (GitHub) | iOS 앱 (SwiftUI · WidgetKit) |
+| 웹 | [humsleep/fcscope-web](https://github.com/humsleep/fcscope-web) (GitHub) | 웹(Next.js) + 앱이 호출하는 `/api/v1` 백엔드 |
+| 앱 | [humsleep/fcscope-app](https://github.com/humsleep/fcscope-app) (GitHub) | iOS 앱 (SwiftUI · WidgetKit) |
 
 앱에는 자체 서버가 없습니다. 넥슨 API 키를 서버에만 두기 위해, 앱은 웹 서버의
 `https://www.fcscope.xyz/api/v1` JSON 을 호출합니다.
