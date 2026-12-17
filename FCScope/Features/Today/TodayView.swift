@@ -11,6 +11,7 @@ struct TodayView: View {
     @State private var mine: UserOverview?
     @State private var hot: [Post] = []
     @State private var league: [LeagueEntry] = []
+    @State private var schedule: [ScheduleItem] = []
     @State private var nickInput = ""
     @State private var registering = false
     @State private var registerError: String?
@@ -21,6 +22,8 @@ struct TodayView: View {
             VStack(alignment: .leading, spacing: 14) {
                 header
                 if let nick = prefs.myNickname { myFormCard(nick) } else { registerCard }
+                // 피온 일정(이벤트·쿠폰·갱신·점검) — 웹 어드민에서 등록. 없으면 카드 자체를 숨긴다
+                if !schedule.isEmpty { ScheduleCard(items: schedule) }
                 // 마지막 경기(슛맵·POTM·결과) — 홈을 매일 열 이유. 전적 화면과 같은 카드(UX 패널 2026-11 R1 P1)
                 if prefs.myNickname != nil, let o = mine, let last = o.matches.first { LastMatchCard(m: last, me: o.profile.ouid) }
                 if let w = mine?.week, w.games > 0, let nick = prefs.myNickname { weekCard(w, nick: nick) }
@@ -46,7 +49,8 @@ struct TodayView: View {
         .fcTabHeader("오늘의 피온")
         .task { await vm.load() }
         .task { await loadHot() }
-        .refreshable { await vm.refresh(); await loadHot(); await loadMine() }
+        .task { schedule = await ScheduleAPI.load() }
+        .refreshable { await vm.refresh(); await loadHot(); await loadMine(); schedule = await ScheduleAPI.load() }
         // 전적을 보고 돌아오면 본 경기 표시가 바뀌므로 나타날 때마다 다시 읽는다(디스크 읽기 1회).
         .onAppear { Task { await loadMine() } }
         // 로그인 직후 계정의 구단주명이 늦게 채워지면(AuthManager.syncVerifiedClub) 그때 다시 읽는다
