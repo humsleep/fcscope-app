@@ -13,21 +13,21 @@ struct RootView: View {
                 OnboardingView()
             } else {
                 TabView(selection: $router.tab) {
+                    NavigationStack(path: $router.todayPath) { TodayView().navigationDestination(for: Route.self) { RouteView(route: $0) } }
+                        .tint(FC.tint)
+                        .tabItem { Label("홈", systemImage: "house.fill") }.tag(Tab.today)
                     NavigationStack(path: $router.homePath) { HomeView().navigationDestination(for: Route.self) { RouteView(route: $0) } }
                         .tint(FC.tint)
                         .tabItem { Label("전적", systemImage: "magnifyingglass") }.tag(Tab.home)
+                    NavigationStack(path: $router.metaPath) { MetaView().navigationDestination(for: Route.self) { RouteView(route: $0) } }
+                        .tint(FC.tint)
+                        .tabItem { Label("선수", systemImage: "figure.soccer") }.tag(Tab.meta)
                     NavigationStack(path: $router.squadPath) { SquadBuilderView().navigationDestination(for: Route.self) { RouteView(route: $0) } }
                         .tint(FC.tint)
                         .tabItem { Label("스쿼드", systemImage: "shield.lefthalf.filled") }.tag(Tab.squad)
-                    NavigationStack(path: $router.metaPath) { MetaView().navigationDestination(for: Route.self) { RouteView(route: $0) } }
-                        .tint(FC.tint)
-                        .tabItem { Label("픽 랭킹", systemImage: "chart.bar.fill") }.tag(Tab.meta)
                     NavigationStack(path: $router.communityPath) { CommunityView().navigationDestination(for: Route.self) { RouteView(route: $0) } }
                         .tint(FC.tint)
                         .tabItem { Label("커뮤니티", systemImage: "person.2.fill") }.tag(Tab.community)
-                    NavigationStack(path: $router.mePath) { MyPageView().navigationDestination(for: Route.self) { RouteView(route: $0) } }
-                        .tint(FC.tint)
-                        .tabItem { Label("내 정보", systemImage: "person.crop.circle") }.tag(Tab.me)
                 }
                 // 선택 탭은 브랜드 순간(00-accent.png 옵션 C). 탭 바는 그라디언트를 못 받아 브랜드 단색을 쓰고,
                 // 각 탭 콘텐츠는 위에서 일반 강조(tint)로 되돌린다.
@@ -50,7 +50,7 @@ struct RootView: View {
                     .transition(.identity)
             }
         }
-        .preferredColorScheme(nil)
+        .preferredColorScheme(.light) // 매치데이 테마는 라이트 고정(어둡다는 피드백, 2026-11)
         .onAppear { prefs.recordVisit() }
         .task {
             // 번들 선수 인덱스 로드(검색 서버 왕복 0) + 주 1회 신규 시즌 갱신

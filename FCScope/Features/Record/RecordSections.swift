@@ -53,7 +53,7 @@ struct ReportSection: View {
                                 let g = goals(r.report)
                                 VStack(alignment: .leading) { Text(g.excl ? "\(g.games)경기 득실 · 몰수 제외" : "최근 \(g.games)경기 득실").fcText(.meta).foregroundStyle(FC.muted)
                                     (Text("\(g.gf)").foregroundStyle(FC.ink) + Text(" : ").foregroundStyle(FC.muted) + Text("\(g.ga)").foregroundStyle(FC.ink)).font(.fcScoreboard(24, typeSize)) }
-                                VStack(alignment: .leading) { Text("평균 경기 평점").fcFont(12).foregroundStyle(FC.muted); Text(String(format: "%.2f", r.report.avgRating)).fcScoreboard(24).foregroundStyle(FC.ink) }
+                                VStack(alignment: .leading) { Text("평균 넥슨 평점").fcFont(12).foregroundStyle(FC.muted); Text(String(format: "%.2f", r.report.avgRating)).fcScoreboard(24).foregroundStyle(FC.ink) }
                                 if let w = r.report.weekly, w.recentGames > 0 {
                                     // 증감은 두 기간 모두 표본이 있을 때만 — 지난 기간 4경기·0%면 "46% ▲46"처럼 값과 증감이 같아졌다(QA 2R P2-5)
                                     let d = Self.weeklyDelta(w)
@@ -64,7 +64,7 @@ struct ReportSection: View {
                             ForEach(r.insights) { i in
                                 HStack(alignment: .top, spacing: 6) {
                                     Text(i.tone == "good" ? "▲" : i.tone == "warn" ? "▼" : "◆").fcScoreboard(12).foregroundStyle(FC.tone(i.tone))
-                                    Text(i.text).fcFont(13).foregroundStyle(FC.ink)
+                                    Text(i.text.replacingOccurrences(of: " — ", with: ", ")).fcFont(13).foregroundStyle(FC.ink)
                                 }
                             }
                         }
@@ -90,7 +90,7 @@ struct ReportSection: View {
                         }
                     }
                     // 광고 — "시간대별 득실" 뒤(디자인 5R: 요약과 그 차트를 광고가 가르지 않게). 위는 차트 범례(탭 불가).
-                    AdSlot(placement: "record_report", reserve: true)
+                    AdSlot(placement: "record_report", reserve: true, format: .banner320x50)
                     if let total = Self.shotTypeGoals(r.report.shotTypes), total <= goals(r.report).gf {
                         Panel {
                             VStack(alignment: .leading, spacing: 8) {
@@ -110,9 +110,10 @@ struct ReportSection: View {
                     }
                     Panel {
                         VStack(alignment: .leading, spacing: 8) {
-                            SectionLabel("득실차 폼 (최신 → 과거)")
+                            // 위 "최근10" 줄과 같은 방향(왼쪽 과거 → 오른쪽 최신). 서버 form 은 최신이 먼저라 뒤집는다.
+                            SectionLabel("득실차 폼 (과거 → 최신)")
                             Chart {
-                                ForEach(Array(r.report.form.enumerated()), id: \.offset) { i, g in
+                                ForEach(Array(r.report.form.reversed().enumerated()), id: \.offset) { i, g in
                                     BarMark(x: .value("경기", i), y: .value("득실", g.diff)).foregroundStyle(g.diff > 0 ? FC.win : g.diff < 0 ? FC.lose : FC.muted)
                                 }
                             }
@@ -166,7 +167,7 @@ struct PlayersSection: View {
             } else {
                 VStack(alignment: .leading, spacing: 12) {
                     Button { router.pendingSquadImport = .owner(p.builderOwner); router.tab = .squad } label: {
-                        Panel(padding: 12) { HStack { Text("🛡️ 이 스쿼드 그대로 빌더로 열기").fcFont(14, weight: .semibold).foregroundStyle(FC.ink); Spacer(); Text("열기 →").fcScoreboard(13).foregroundStyle(FC.tint) } }
+                        Panel(padding: 12) { HStack { Text("이 스쿼드 그대로 빌더로 열기").fcFont(14, weight: .semibold).foregroundStyle(FC.ink); Spacer(); Text("열기 →").fcScoreboard(13).foregroundStyle(FC.tint) } }
                     }.buttonStyle(.plain)
                     // "스쿼드 실전 가치" 판정 패널은 뺐다 — 클리닉 점수와 같은 재료(선수 평점)를 밈 등급으로 한 번 더 보여 줘
                     // 숫자만 늘었다. 응답 필드(squadVerdict·squadRating)는 계약상 그대로 받는다.
@@ -180,19 +181,19 @@ struct PlayersSection: View {
                                     VStack(alignment: .leading) { (Text("\(picks.total - picks.topPickCount)") + Text("명").font(.fcScoreboard(14, typeSize)).foregroundStyle(FC.muted)).font(.fcScoreboard(28, typeSize)).foregroundStyle(FC.ink); Text("TOP10 외").font(.fcFont(12, typeSize)).foregroundStyle(FC.muted) }
                                 }
                                 Text("내가 쓴 \(picks.total)명 중 포지션별 인기 TOP10과 겹치는 카드\(picks.date.map { " · \($0) 스냅샷" } ?? "") · 매일 갱신").fcFont(11).foregroundStyle(FC.muted)
-                                if let overview { ShareCardButton(story: .pickMatch(overview, picks), label: "🔥 대세픽 카드", compact: true) }
-                                else { ShareCardButton(spec: .pickMatch(nickname: nickname, picks: picks), label: "🔥 대세픽 카드", compact: true) }
+                                if let overview { ShareCardButton(story: .pickMatch(overview, picks), label: "대세픽 카드", compact: true) }
+                                else { ShareCardButton(spec: .pickMatch(nickname: nickname, picks: picks), label: "대세픽 카드", compact: true) }
                             }
                         }
                     }
                     // 광고 — "내 픽 vs 인기 픽" 뒤 · 선수 카드 앞(AD-PLACEMENT 1-2). 위 패널의 공유 버튼과 떨어지게 +8pt.
-                    AdSlot(placement: "record_players", reserve: true).padding(.top, 8)
+                    AdSlot(placement: "record_players", reserve: true, format: .banner320x50).padding(.top, 8)
                     // 랭커 비교값이 하나도 없으면 "랭커 평균은…" 안내는 없는 기능을 설명하는 셈이라 뺀다.
                     Text("최근 \(p.sampleGames)경기 · \(p.minGames)경기 이상 출전 선수" + (p.players.contains { $0.ranker != nil } ? " · 랭커 평균은 같은 포지션 상위 랭커 기준" : "")).fcFont(12).foregroundStyle(FC.muted)
                     ForEach(Array(p.players.enumerated()), id: \.element.id) { i, pl in
                         card(pl)
                         // 선수 카드가 15장을 넘으면 15번째 뒤 1개 추가(깊은 자리 — 받은 뒤 편다)
-                        if i == 14, p.players.count > 15 { AdSlot(placement: "record_players_2", format: .inline(maxHeight: 250)).padding(.vertical, 12) }
+                        if i == 14, p.players.count > 15 { AdSlot(placement: "record_players_2", format: .banner320x50).padding(.vertical, 12) }
                     }
                 }
             }
@@ -225,7 +226,7 @@ struct PlayersSection: View {
                 ForEach(c.issues) { i in
                     HStack(alignment: .top, spacing: 6) {
                         Circle().fill(i.severity == "high" ? FC.lose : i.severity == "mid" ? FC.gold : FC.muted).frame(width: 6, height: 6).padding(.top, 6)
-                        Text(i.text).fcFont(13).foregroundStyle(FC.ink)
+                        Text(i.text.replacingOccurrences(of: " — ", with: ", ")).fcFont(13).foregroundStyle(FC.ink)
                     }
                 }
             }
@@ -236,10 +237,12 @@ struct PlayersSection: View {
     /// (USER-PANEL-GENZ 덕후 패널). 공격·2선은 골, 수비 라인(CB·FB·WB·DM)은 태클, GK 는 패스만 비교한다.
     /// 태클 비교는 서버 `ranker.tackle`(2026-10 추가)이 있을 때만 — 옛 서버 응답이면 그 칸을 숨긴다.
     static func rankerLine(_ p: PlayerCard, _ r: PlayerCard.RankerCompare) -> String? {
+        guard r.matchCount >= 5 else { return nil }  // 랭커 1경기 표본으로 "경기당 골 -2.75" 같은 비교가 떴다(R7)
         let pos = p.positionLabel.uppercased()
         let pass = Int(p.passRate) - r.passRate
         let passPart = "패스 \(pass >= 0 ? "+" : "")\(pass)%p"
-        let n = " (n=\(r.matchCount))"
+        // "(n=20)" 통계 표기는 일반 사용자가 못 읽었다. 줄바꿈이 "랭커 20 / 경기"로 끊겨 NBSP·WORD JOINER 로 묶는다
+        let n = " · 랭커\u{00A0}\(r.matchCount)\u{2060}경기\u{00A0}기준"
         if pos == "GK" { return "랭커 대비 " + passPart + n }
         let defensive: Set<String> = ["CB", "LCB", "RCB", "SW", "LB", "RB", "LWB", "RWB", "CDM", "LDM", "RDM"]
         if defensive.contains(pos) {
@@ -260,14 +263,14 @@ struct PlayersSection: View {
                             if !p.season.isEmpty { SeasonBadge(spid: p.spId, season: p.season) }
                             if p.topPick { Chip(text: "대세픽", color: FC.win, bg: FC.win.opacity(0.15)) }
                         }
-                        Text("\(p.positionLabel) · \(p.games)경기 · ⚽\(p.goals) 🅰\(p.assists) · 패스 \(Int(p.passRate))%").fcFont(12).foregroundStyle(FC.muted)
+                        Text("\(p.positionLabel) · \(p.games)경기 · \(p.goals)골 \(p.assists)도움 · 패스 \(Int(p.passRate))%").fcFont(12).foregroundStyle(FC.muted)
                         if let r = p.ranker, let line = Self.rankerLine(p, r) {
                             Text(line).fcFont(11).foregroundStyle(FC.muted)
                         }
                         // 30경기 평균에 "오늘은 좀 아쉬웠다" 같은 한 경기용 밈 등급을 찍으면 뜻이 어긋난다 — 숫자(선수 평점)만 남긴다.
                     }
                     Spacer()
-                    VStack(alignment: .trailing) { Text(String(format: "%.2f", p.avgRating)).fcScoreboard(20).foregroundStyle(p.avgRating >= 7.5 ? FC.gold : p.avgRating < 6 ? FC.lose : FC.ink); Text("선수 평점").fcFont(11).foregroundStyle(FC.muted) }
+                    VStack(alignment: .trailing) { Text(String(format: "%.2f", p.avgRating)).fcScoreboard(20).foregroundStyle(p.avgRating >= 7.5 ? FC.gold : p.avgRating < 6 ? FC.lose : FC.ink); Text("넥슨 평점").fcFont(11).foregroundStyle(FC.muted) }
                 }
             }
         }.buttonStyle(.plain)
@@ -335,14 +338,66 @@ struct PlaystyleSection: View {
                     }
                 }
                 if !r.chips.isEmpty {
-                    FlowLayout(spacing: 6) { ForEach(r.chips) { c in Chip(text: c.text, color: c.kind == "strength" ? FC.win : FC.lose, bg: (c.kind == "strength" ? FC.win : FC.lose).opacity(0.15)) } }
+                    FlowLayout(spacing: 6) { ForEach(r.chips) { c in Chip(text: c.text.replacingOccurrences(of: " — ", with: " · "), color: c.kind == "strength" ? FC.win : FC.lose, bg: (c.kind == "strength" ? FC.win : FC.lose).opacity(0.15)) } }
                 }
                 // 광고 — 5축 성향(과 강점·약점 칩, 탭 불가) 뒤 · 누적 슛맵 앞(AD-PLACEMENT 1-2)
-                AdSlot(placement: "record_style", reserve: true)
+                AdSlot(placement: "record_style", reserve: true, format: .banner320x50)
                 if !p.shots.isEmpty {
                     Panel { VStack(alignment: .leading, spacing: 8) { SectionLabel("누적 슛맵 · 최근 경기 내 슛 \(p.shots.count)개"); ShotMapView(mine: p.shots, theirs: [], myTone: FC.tint, theirTone: FC.lose) } }
                 }
             }
         }
+    }
+}
+
+// MARK: - 분석 스포트라이트(경기 탭 맨 위)
+
+/// 플레이스타일·종합 리포트는 이 앱만의 분석인데, 밑줄 탭 글자로만 보여 대부분 지나쳤다.
+/// 잔디색 카드에 실제 결과(내 유형·강점, 리포트 첫 진단)를 미리 보여 주고, 누르면 그 탭으로 간다.
+struct AnalysisSpotlight: View {
+    let style: PlaystyleResult?
+    let insight: Insight?
+    let open: (RecordViewModel.Section) -> Void
+    private let lime = Color(UIColor(hex: 0xd4f55a))
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 6) {
+                Image(systemName: "sparkles").font(.system(size: 12, weight: .bold)).foregroundStyle(lime)
+                Text("FC SCOPE 플레이 분석 · 최근 30경기").fcFont(12, weight: .bold).foregroundStyle(.white.opacity(0.85))
+            }
+            row(icon: "figure.soccer", title: "내 플레이스타일",
+                headline: style.map { "\($0.archetype.name)" } ?? "공격 패턴·강점·약점",
+                detail: style.map { s in s.chips.first(where: { $0.kind == "strength" })?.text ?? s.archetype.tagline } ?? "슛 위치·침투·압박으로 내 유형을 찾아요",
+                section: .style)
+            Rectangle().fill(.white.opacity(0.15)).frame(height: 1)
+            row(icon: "chart.bar.xaxis", title: "종합 리포트",
+                headline: insight.map { $0.tone == "warn" ? "고칠 점 발견" : "강점 발견" } ?? "실점 시간대·슛 유형",
+                detail: insight?.text ?? "언제 실점하고 어디서 골을 넣는지 짚어줘요",
+                section: .report)
+        }
+        .padding(16)
+        .background(FC.brandSolid, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    private func row(icon: String, title: String, headline: String, detail: String, section: RecordViewModel.Section) -> some View {
+        Button { Haptic.light(); open(section) } label: {
+            HStack(alignment: .center, spacing: 12) {
+                Image(systemName: icon).font(.system(size: 20, weight: .bold)).foregroundStyle(FC.brandSolid)
+                    .frame(width: 44, height: 44).background(lime, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).fcFont(12, weight: .semibold).foregroundStyle(.white.opacity(0.75))
+                    Text(headline).fcFont(18, weight: .heavy).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(detail.replacingOccurrences(of: " — ", with: ", ")).fcFont(13).foregroundStyle(.white.opacity(0.9)).lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right").font(.system(size: 14, weight: .bold)).foregroundStyle(lime)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title), \(headline). \(detail)")
+        .accessibilityHint("눌러서 \(title) 보기")
     }
 }

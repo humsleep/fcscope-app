@@ -3,7 +3,8 @@ import UserNotifications
 import UIKit
 import BackgroundTasks
 
-/// APNs 토큰 등록 → 서버(/api/v1/devices). 주간 리캡·메타 요약·내 글 댓글 푸시는 서버 크론이 보낸다.
+/// APNs 토큰 등록 → 서버(/api/v1/devices). 주간 리캡·메타 요약·새 클래스·즐겨찾기 하이라이트는 서버 크론이,
+/// 내 글·내 댓글의 새 댓글 푸시는 댓글 등록 API 가 보낸다(로그인한 기기만 — user_id 연결).
 @MainActor
 final class PushManager {
     static let shared = PushManager()
@@ -60,6 +61,8 @@ enum BackgroundRefresh {
             }
         }
         // 위젯 갱신은 recordForm 이 내 구단주 값이 바뀐 경우에만 한다(급상승 위젯은 자체 6시간 타임라인).
+        // shortcut: 친구 리그는 위 4명만 새로 받고 나머지는 캐시 값으로 계산한다 — 친구가 많으면 늦게 알 수 있다. 서버 푸시로 옮길 때 해결.
+        await FriendLeague.notifyOvertakes()
     }
 }
 

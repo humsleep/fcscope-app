@@ -27,13 +27,21 @@ struct HomeView: View {
     /// 첫 화면의 40% 가 검색창 둘이었다(QA P1-1 · 디자인 M11 · 유저 패널 A). 최근 검색 제안은 이 필드 아래 드롭다운으로.
     @State private var heroQuery = ""
     @FocusState private var heroFocused: Bool
-    /// 내 구단 "지난 방문 이후 새 경기" — 디스크 캐시에 남은 전적(백그라운드 갱신·이전 조회)으로만 계산한다. 홈에서 네트워크 0.
-    @State private var sinceLastSeen: [MatchSummary]?
+    /// 내 최근 30경기 상대(소문자) — "상대 저격" 검색은 전면광고에서 뺀다.
+    @State private var myOpponents: Set<String> = []
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 hero
+                // 쿠팡 파트너스 — 입력창 바로 아래. 입력을 시작하면(최근 검색 드롭다운·키보드) 접어 검색을 가리지 않는다.
+                // 계층에서 빼면 웹뷰가 새로 만들어져 쿠팡·분석 노출이 포커스마다 다시 잡힌다 — 붙여 둔 채 높이만 접는다.
+                if AdsManager.shared.canShowPartnerBanner {
+                    let show = !heroFocused && heroQuery.isEmpty
+                    CoupangBanner(placement: "search")
+                        .frame(height: show ? nil : 0, alignment: .top).clipped().opacity(show ? 1 : 0)
+                        .allowsHitTesting(show).accessibilityHidden(!show)
+                }
                 homeSections
             }
             .padding(16)
@@ -42,12 +50,11 @@ struct HomeView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .fcScreen()
-        .navigationTitle("전적").navigationBarTitleDisplayMode(.inline)
-        .toolbar { brandToolbar }
+        .fcTabHeader("전적")
         .task { await vm.load() }
         .refreshable { await vm.refresh() }
-        // 전적을 보고 돌아오면 본 경기 표시가 바뀌므로 나타날 때마다 다시 센다(디스크 읽기 1회).
-        .onAppear { Task { await loadSinceLastSeen() } }
+        .onAppear { Task { await loadOpponents() } }
+        .onChange(of: prefs.myNickname) { _, _ in Task { await loadOpponents() } }
     }
 
     /// 히어로 아래 섹션들. 최근 검색·내 구단 스냅샷은 **다른 화면(전적)에서** 바뀐다 — 그 변경이 애니메이션 트랜잭션에
@@ -55,42 +62,21 @@ struct HomeView: View {
     /// "이런 것도 돼요" 위에 겹쳤다(QA 3R P2-2, 2R P2-3 과 같은 계열). 이 묶음의 레이아웃 변경은 애니메이션 없이 즉시.
     @ViewBuilder private var homeSections: some View {
         VStack(alignment: .leading, spacing: 14) {
-                if let mine = prefs.myNickname { myFormCard(mine) }
-                else if let demo = vm.state.value?.demoNickname { demoCard(demo) }
-                if !prefs.favorites.isEmpty { favoritesSection }
+                // 내 폼·즐겨찾기·급상승·배너는 홈("오늘의 피온", TodayView)으로 옮겼다(2026-11 탭 재편). 이 탭은 검색 전용.
+                if prefs.myNickname == nil, let demo = vm.state.value?.demoNickname { demoCard(demo) }
+                if !prefs.recentSearches.isEmpty { recentSection }
                 if let home = vm.state.value {
-                    if let mover = home.mover { MoverCard(m: mover) }
-                    // 광고 — "오늘의 급상승" 카드 뒤 · "지금 검색되는 구단주" 앞(디자인 5R). 최근 검색 뒤였을 때는 Max 첫 화면에서
-                    // 떠 있는 탭 바 2pt 위에 걸쳤다. 위는 카드(탭) → +8pt, 아래는 탭 불가 섹션 라벨.
-                    AdSlot(placement: "home", reserve: true).padding(.top, 8)
                     if !home.liveSearches.isEmpty { liveChips(home.liveSearches) }
                 } else if vm.state.isLoading { Skeleton(height: 60) }
-                // "커뮤니티 최신"은 그리지 않는다(운영자 요청 2026-10-04). /api/v1/home 의 posts 는 v1 계약이라 서버는 계속 준다.
-                if !prefs.recentSearches.isEmpty { recentSection }
-                featureGrid
         }
         .transaction { $0.animation = nil; $0.disablesAnimations = true }
     }
 
-    @ToolbarContentBuilder private var brandToolbar: some ToolbarContent {
-            // 앱 안에서 아이콘 마크가 한 번도 안 나오던 문제 — 홈 내비에 S 마크 + 워드마크(디자인 M11)
-            ToolbarItem(placement: .principal) {
-                HStack(spacing: 7) {
-                    SpotGlyph(height: 22)
-                    (Text("FC ").foregroundStyle(FC.brand) + Text("SCOPE").foregroundStyle(FC.ink))
-                        .font(.scoreboard(17)).tracking(1)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("FC Scope")
-                .accessibilityAddTraits(.isHeader)
-            }
-    }
-
-    private func loadSinceLastSeen() async {
-        guard let mine = prefs.myNickname else { sinceLastSeen = nil; return }
+    private func loadOpponents() async {
+        guard let mine = prefs.myNickname else { myOpponents = []; return }
         let path = "/api/v1/user/\(mine.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? mine)"
-        guard let hit: (value: UserOverview, isFresh: Bool) = await APIClient.shared.cachedValue(path, query: ["type": "50"]) else { sinceLastSeen = nil; return }
-        sinceLastSeen = prefs.matchesSinceLastSeen(nick: mine, in: hit.value.matches)
+        guard let hit: (value: UserOverview, isFresh: Bool) = await APIClient.shared.cachedValue(path, query: ["type": "50"]) else { return }
+        myOpponents = Set(hit.value.matches.compactMap { $0.opponent?.nickname.lowercased() })
     }
 
     private func search(_ raw: String) {
@@ -98,8 +84,11 @@ struct HomeView: View {
         guard !nick.isEmpty else { return }
         Haptic.light()
         Task {
-            let gated = SearchGate.shouldShowAd()
-            Analytics.shared.track(.search, ["gated": gated])
+            // 내 구단주·즐겨찾기·내 최근 상대는 "찾아보기"가 아니라 늘 보는 대상 — 광고를 띄우지 않고 무료 횟수도 쓰지 않는다.
+            let exempt = prefs.myNickname?.caseInsensitiveCompare(nick) == .orderedSame
+                || prefs.isFavorite(nick) || myOpponents.contains(nick.lowercased())
+            let gated = SearchGate.shouldShowAd(exempt: exempt)
+            Analytics.shared.track(.search, ["gated": gated, "exempt": exempt])
             if gated { await AdsManager.shared.showInterstitialIfReady() }
             router.push(.user(nick))
         }
@@ -180,7 +169,7 @@ struct HomeView: View {
             Panel(highlight: FC.tint.opacity(0.4)) {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
-                        SectionLabel("일단 구경부터 👀", color: FC.tint)
+                        SectionLabel("일단 구경부터", color: FC.tint)
                         Text("예시 리포트 먼저 보기").fcFont(17, weight: .bold).foregroundStyle(FC.ink)
                         Text("구단주 \(nick)의 실제 전적·슛맵·진단이에요. 로그인 없이 바로 봐요.").fcFont(13).foregroundStyle(FC.muted)
                     }
@@ -191,72 +180,6 @@ struct HomeView: View {
         }
         .buttonStyle(.plain)
     }
-
-    private func myFormCard(_ nick: String) -> some View {
-        Button { router.push(.user(nick)) } label: {
-            Panel(highlight: FC.tint.opacity(0.5)) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        SectionLabel("내 구단")
-                        Text(nick).fcFont(18, weight: .bold).foregroundStyle(FC.ink)
-                        if let s = prefs.snapshot(for: nick) {
-                            HStack(spacing: 8) {
-                                Text("승률 \(s.winRate)%").fcScoreboard(14).foregroundStyle(FC.ink)
-                                if let p = s.prevWinRate, p != s.winRate {
-                                    Text(s.winRate > p ? "▲\(s.winRate - p)%p" : "▼\(p - s.winRate)%p").fcScoreboard(12).foregroundStyle(s.winRate > p ? FC.win : FC.lose)
-                                }
-                                if s.streak >= 2 { Text("🔥\(s.streak)연승").fcFont(12, weight: .bold).foregroundStyle(FC.gold) }
-                                if s.streak <= -2 { Text("🥶\(-s.streak)연패").fcFont(12, weight: .bold).foregroundStyle(FC.lose) }
-                            }
-                            .transition(.identity)
-                        } else {
-                            Text("탭해서 최근 폼 확인").fcFont(13).foregroundStyle(FC.muted).transition(.identity)
-                        }
-                        if let new = sinceLastSeen, !new.isEmpty {
-                            // 30경기 창 안에서만 셀 수 있다 — 창을 넘으면 "30+"로 정직하게.
-                            let count = new.count >= 30 ? "30+" : "\(new.count)"
-                            let w = new.filter { $0.result == "승" }.count, d = new.filter { $0.result == "무" }.count, l = new.filter { $0.result == "패" }.count
-                            // 무승부가 빠지면 "6개 · 3승 1패"처럼 합이 안 맞아 보인다 — 있을 때만 끼운다.
-                            Text("지난 방문 이후 새 경기 \(count)개 · \(w)승\(d > 0 ? " \(d)무" : "") \(l)패").fcFont(12, weight: .semibold).foregroundStyle(FC.ink)
-                        }
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right").fcFont(12).foregroundStyle(FC.muted)
-                }
-            }
-        }
-        .buttonStyle(.plain)
-        // 스냅샷은 전적 화면(다른 탭·푸시된 화면)에서 저장된다. 그 변경이 애니메이션 트랜잭션에 실려 오면
-        // 홈이 화면 밖일 때 시작한 opacity 전환이 끝나지 않고 남아, "탭해서 / 최근 폼 / 확인" 잔상이
-        // 아래 "커뮤니티 최신" 위에 겹쳐 보였다(QA 2R P2-3). 이 카드의 내용 교체는 애니메이션 없이 즉시.
-        .transaction { $0.animation = nil; $0.disablesAnimations = true }
-    }
-
-    private var favoritesSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionLabel("⭐ 즐겨찾기 구단주")
-            FlowLayout(spacing: 8, lineSpacing: 8) {
-                    ForEach(prefs.favorites, id: \.self) { n in
-                        Button { router.push(.user(n)) } label: {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(n).fcFont(14, weight: .semibold).foregroundStyle(FC.ink).lineLimit(1)
-                                if let s = prefs.snapshot(for: n) {
-                                    HStack(spacing: 4) {
-                                        Text("\(s.winRate)%").fcScoreboard(13).foregroundStyle(FC.ink)
-                                        if let p = s.prevWinRate, p != s.winRate {
-                                            Text(s.winRate > p ? "▲" : "▼").fcScoreboard(11).foregroundStyle(s.winRate > p ? FC.win : FC.lose)
-                                        }
-                                        if s.streak >= 2 { Text("🔥\(s.streak)").fcFont(11) }
-                                    }
-                                } else { Text("폼 미확인").fcFont(11).foregroundStyle(FC.muted) }
-                            }
-                            .padding(10).background(FC.surface2, in: RoundedRectangle(cornerRadius: Radius.control))
-                        }.buttonStyle(.plain)
-                    }
-            }
-        }
-    }
-
 
     private func liveChips(_ names: [String]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -284,33 +207,6 @@ struct HomeView: View {
             }
         }
     }
-
-    private var featureGrid: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionLabel("이런 것도 돼요")
-            feature("전적 · 분석 리포트", "슛맵부터 스쿼드 진단까지", "경기별 슛맵, 선수 성적표, 플레이스타일을 한 번에.") { openReportFeature() }
-            feature("스쿼드 빌더", "스쿼드 만들고 공유", "포메이션에 선수 배치, 팀 프리셋, 최근 경기 선발 그대로 불러오기.") { router.tab = .squad }
-            feature("픽 랭킹 · 선수 도감", "지금 가장 많이 쓰는 카드", "포지션별 인기 카드와 랭커 성적을 매일 갱신.") { router.tab = .meta }
-            feature("커뮤니티 · 배틀", "자랑하고, 모으고, 겨룬다", "스쿼드 자랑과 평가, 클럽원 모집, 투표로 겨루는 스쿼드 배틀.") { router.tab = .community }
-        }
-    }
-    /// 누르면 아무 일도 없던 카드 — 내 구단 → 예시(데모) 리포트 → 검색창 순으로 연다.
-    private func openReportFeature() {
-        if let mine = prefs.myNickname { router.push(.user(mine)) }
-        else if let demo = vm.state.value?.demoNickname { router.push(.user(demo)) }
-        else { heroFocused = true }
-    }
-    private func feature(_ tag: String, _ title: String, _ desc: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Panel(padding: 14) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(tag).fcFont(12, weight: .bold).foregroundStyle(FC.gold)
-                    Text(title).fcFont(16, weight: .bold).foregroundStyle(FC.ink)
-                    Text(desc).fcFont(13).foregroundStyle(FC.muted)
-                }
-            }
-        }.buttonStyle(.plain)
-    }
 }
 
 /// 온보딩 3화면 — 로그인 강요 없음, 구단주명 입력은 건너뛰기 가능.
@@ -333,25 +229,63 @@ struct OnboardingView: View {
 
     var body: some View {
         VStack {
-            TabView(selection: $page) {
-                onboardPage(icon: "chart.xyaxis.line", title: "감이 아니라, 데이터로.", desc: "구단주명 하나로 최근 30경기 승률·슛맵·선수 성적표·플레이스타일을 진단해요. 로그인 없이 바로.").tag(0)
-                VStack(spacing: 16) {
-                    Image(systemName: "person.text.rectangle").fcFont(56).foregroundStyle(FC.tint)
-                    Text("내 구단주명을 알려주세요").fcFont(22, weight: .bold).foregroundStyle(FC.ink)
-                    // 다른 페이지와 같은 좌우 여백 — 없으면 이 페이지만 설명이 화면 끝까지 붙는다.
-                    Text("홈에 내 폼 카드가 고정되고, 위젯·주간 성적표에 쓰여요. 나중에 바꿀 수 있어요.").fcFont(14).foregroundStyle(FC.muted).multilineTextAlignment(.center).padding(.horizontal, 32)
-                    TextField("FC온라인 구단주명", text: $nick).textFieldStyle(.roundedBorder).padding(.horizontal, 32).autocorrectionDisabled()
-                        .focused($nickFocused)
-                        .textInputAutocapitalization(.never).submitLabel(.done)
-                    checkLine.frame(minHeight: 20)
-                }.tag(1)
-                onboardPage(icon: "sportscourt", title: "마지막 경기부터 바로", desc: "방금 끝난 경기의 슛맵·POTM·선수 평점을 한눈에. 카드 한 장으로 공유도 돼요.").tag(2)
+            // 로고 워드마크 — 시스템 아이콘만 있어 템플릿 같았다(UX 패널 2026-11 R1·R3)
+            HStack(spacing: 8) {
+                SpotGlyph(height: 26)
+                (Text("FC ").foregroundStyle(FC.brandSolid) + Text("SCOPE").foregroundStyle(FC.ink)).font(.scoreboard(20)).tracking(1)
             }
-            .tabViewStyle(.page)
-            // 2쪽에서 키보드를 띄운 채 넘기면 3쪽에 키보드가 남았다(QA P2-5)
+            .padding(.top, 24)
+            .accessibilityElement().accessibilityLabel("FC SCOPE")
+            // 페이지 TabView(.page)는 실행 직후 "다음"을 누르면 점·버튼은 2쪽인데 내용은 1쪽에 남는 일이 있었다
+            // (UX 패널 2026-11 R2 캡처) — 구단주명 칸을 못 보고 지나간다. 직접 전환해 어긋날 수 없게 한다. 좌우 스와이프도 받는다.
+            ZStack {
+                switch page {
+                case 0:
+                    // 1·2쪽도 3쪽처럼 실제 화면 모양 미리보기 — 시스템 아이콘이 템플릿 같았다(UX 패널 R6)
+                    VStack(spacing: 16) {
+                        OnboardingRecordPreview()
+                        Text("감이 아니라, 데이터로.").fcFont(22, weight: .bold).foregroundStyle(FC.ink)
+                        Text("구단주명 하나로 최근 30경기 승률·슛맵·선수 성적표·플레이스타일을 진단해요. 로그인 없이 바로.").fcFont(14).foregroundStyle(FC.muted).multilineTextAlignment(.center).padding(.horizontal, 32)
+                    }
+                        .transition(.asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .leading)).combined(with: .opacity))
+                case 1:
+                    VStack(spacing: 16) {
+                        OnboardingHomePreview()
+                        Text("내 구단주명을 알려주세요").fcFont(22, weight: .bold).foregroundStyle(FC.ink)
+                        // 다른 페이지와 같은 좌우 여백 — 없으면 이 페이지만 설명이 화면 끝까지 붙는다.
+                        Text("홈에 내 폼 카드가 고정되고, 위젯·주간 성적표에 쓰여요. 나중에 바꿀 수 있어요.").fcFont(14).foregroundStyle(FC.muted).multilineTextAlignment(.center).padding(.horizontal, 32)
+                        TextField("FC온라인 구단주명", text: $nick).textFieldStyle(.roundedBorder).padding(.horizontal, 32).autocorrectionDisabled()
+                            .focused($nickFocused)
+                            .textInputAutocapitalization(.never).submitLabel(.done)
+                        checkLine.frame(minHeight: 20)
+                    }
+                    .transition(.asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .leading)).combined(with: .opacity))
+                default:
+                    // 아이콘 대신 실제 경기 카드 모양 미리보기 — 시스템 아이콘만 있어 무엇을 얻는지 안 보였다(UX 패널 R5)
+                    VStack(spacing: 16) {
+                        OnboardingMatchPreview()
+                        Text("마지막 경기부터 바로").fcFont(22, weight: .bold).foregroundStyle(FC.ink)
+                        Text("방금 끝난 경기의 슛맵·최우수 선수·선수 평점을 한눈에. 카드 한 장으로 공유도 돼요.").fcFont(14).foregroundStyle(FC.muted).multilineTextAlignment(.center).padding(.horizontal, 32)
+                    }
+                        .transition(.asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .leading)).combined(with: .opacity))
+                }
+            }
+            .padding(.bottom, 90)  // 화면 정중앙보다 조금 위(시선이 먼저 닿는 곳)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 30).onEnded { v in
+                if v.translation.width < -50, page < 2 { withAnimation { page += 1 } }
+                else if v.translation.width > 50, page > 0 { withAnimation { page -= 1 } }
+            })
             .onChange(of: page) { _, p in if p != 1 { nickFocused = false } }
-            // 기본 페이지 점은 흰색이라 라이트 모드 배경(거의 흰색)에서 보이지 않았다 — 반투명 배경 캡슐을 깐다.
-            .indexViewStyle(.page(backgroundDisplayMode: .always))
+            HStack(spacing: 8) {
+                ForEach(0..<3, id: \.self) { i in
+                    Capsule().fill(i == page ? FC.brandSolid : FC.line).frame(width: i == page ? 20 : 8, height: 8)
+                }
+            }
+            .animation(.snappy, value: page)
+            .padding(.bottom, 16)
+            .accessibilityElement().accessibilityLabel("\(page + 1) / 3쪽")
             Button {
                 nickFocused = false
                 if page < 2 { withAnimation { page += 1 } } else { finish() }
@@ -399,14 +333,6 @@ struct OnboardingView: View {
         }
     }
 
-    private func onboardPage(icon: String, title: String, desc: String) -> some View {
-        VStack(spacing: 16) {
-            Image(systemName: icon).fcFont(56).foregroundStyle(FC.tint)
-            Text(title).fcFont(22, weight: .bold).foregroundStyle(FC.ink)
-            Text(desc).fcFont(14).foregroundStyle(FC.muted).multilineTextAlignment(.center).padding(.horizontal, 32)
-        }
-    }
-
     /// 확인된 구단주명(넥슨 표기)으로 저장하고 바로 그 전적으로 보낸다 — 홈에 남겨 두면 "이제 뭘 하지"가 된다.
     /// 없는 구단주로 판정된 이름은 저장하지 않는다(홈 카드·위젯·주간 리캡이 빈 이름을 붙잡는다).
     private func finish() {
@@ -420,5 +346,105 @@ struct OnboardingView: View {
         if let saved { prefs.myNickname = saved }
         prefs.onboardingDone = true
         if let saved { router.tab = .home; router.homePath.append(Route.user(saved)) }
+    }
+}
+
+
+/// 온보딩 1쪽 미리보기 — 전적 헤더 모양(예시 데이터): 3칸 타일 + 최근 10경기 폼.
+private struct OnboardingRecordPreview: View {
+    private let form = Array("승승패승무승패승승패")
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                tile("승률", "56%", FC.ink)
+                tile("경기력", "6.8", FC.win)
+                tile("경기당 득점", "2.1", FC.ink)
+            }
+            HStack(spacing: 4) {
+                ForEach(form.indices, id: \.self) { i in
+                    let c: Color = form[i] == "승" ? FC.win : form[i] == "패" ? FC.lose : FC.muted
+                    Text(String(form[i])).fcFont(11, weight: .bold).foregroundStyle(c)
+                        .frame(maxWidth: .infinity, minHeight: 22).background(c.opacity(0.12), in: RoundedRectangle(cornerRadius: 5))
+                }
+            }
+        }
+        .modifier(OnboardingPreviewCard())
+        .accessibilityElement().accessibilityLabel("예시 전적: 승률 56%, 경기력 6.8, 최근 10경기 폼")
+    }
+    private func tile(_ label: String, _ value: String, _ color: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(value).fcScoreboard(20).foregroundStyle(color)
+            Text(label).fcFont(10.5).foregroundStyle(FC.muted).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 8)
+        .background(FC.surface2, in: RoundedRectangle(cornerRadius: Radius.chip))
+    }
+}
+
+/// 온보딩 2쪽 미리보기 — 구단주명을 넣으면 홈에 고정되는 "내 구단" 카드(예시 데이터).
+private struct OnboardingHomePreview: View {
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                SectionLabel("내 구단")
+                Text("내 구단주명").fcFont(17, weight: .bold).foregroundStyle(FC.ink)
+                HStack(spacing: 8) {
+                    Text("승률 56%").fcScoreboard(14).foregroundStyle(FC.ink)
+                    Text("▲3%p").fcScoreboard(12).foregroundStyle(FC.win)
+                    Text("3연승").fcFont(12, weight: .bold).foregroundStyle(FC.gold)
+                }
+            }
+            Spacer()
+            Image(systemName: "chevron.right").fcFont(12).foregroundStyle(FC.muted)
+        }
+        .modifier(OnboardingPreviewCard())
+        .accessibilityElement().accessibilityLabel("예시 홈 카드: 내 구단 승률 56%, 3연승")
+    }
+}
+
+/// 온보딩 미리보기 카드 공통 겉모양(3쪽 경기 카드와 같은 폭·테두리)
+private struct OnboardingPreviewCard: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(12)
+            .frame(width: 260)
+            .background(FC.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).stroke(FC.line))
+    }
+}
+
+/// 온보딩 3쪽 미리보기 — 실제 마지막 경기 카드와 같은 모양(예시 데이터, 화면 낭독에는 "예시"로 읽힌다).
+private struct OnboardingMatchPreview: View {
+    /// 예시 슛 위치(0~1, 왼쪽 골대를 공격) — (x, y, 골인가)
+    private let mine: [(CGFloat, CGFloat, Bool)] = [(0.06, 0.45, true), (0.09, 0.55, true), (0.12, 0.38, false), (0.16, 0.6, false), (0.08, 0.5, true)]
+    private let theirs: [(CGFloat, CGFloat, Bool)] = [(0.9, 0.42, true), (0.86, 0.6, false), (0.93, 0.55, true)]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Text("승").fcFont(15, weight: .bold).foregroundStyle(FC.win)
+                    .frame(width: 32, height: 32).background(FC.win.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                Text("5 : 3").fcScoreboard(22).foregroundStyle(FC.ink)
+                Spacer()
+                VStack(alignment: .trailing, spacing: 0) {
+                    Text("7.6").fcScoreboard(17).foregroundStyle(FC.win)
+                    Text("경기력").fcFont(11).foregroundStyle(FC.muted)
+                }
+            }
+            Canvas { ctx, size in
+                ShotMapView.drawPitch(ctx, size, ground: FC.turf, line: .white, lineWidth: 1.5, stripe: FC.turfStripe)
+                for (shots, tone) in [(theirs, FC.muted), (mine, FC.tint)] {
+                    for (x, y, goal) in shots {
+                        let r: CGFloat = goal ? 5 : 4
+                        let rect = CGRect(x: x * size.width - r, y: y * size.height - r, width: 2 * r, height: 2 * r)
+                        if goal { ctx.fill(Path(ellipseIn: rect), with: .color(tone)) }
+                        ctx.stroke(Path(ellipseIn: rect), with: .color(tone), lineWidth: 1.5)
+                    }
+                }
+            }
+            .aspectRatio(ShotMapView.pitchRatio, contentMode: .fit)
+            .clipShape(RoundedRectangle(cornerRadius: Radius.chip))
+        }
+        .modifier(OnboardingPreviewCard())
+        .accessibilityElement().accessibilityLabel("예시 경기 카드: 5 대 3 승리, 경기력 7.6, 슛맵")
     }
 }

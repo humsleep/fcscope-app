@@ -17,6 +17,11 @@ enum APIError: LocalizedError {
     }
     var code: String? { if case .server(let c, _, _, _) = self { return c }; return nil }
     var isUserNotFound: Bool { code == "user_not_found" }
+    /// 요청이 취소됐을 뿐(당겨서 새로고침·화면 이동) — 오류 화면을 띄우지 않는다
+    var isCancelled: Bool {
+        guard case .network(let e) = self else { return false }
+        return e is CancellationError || (e as? URLError)?.code == .cancelled
+    }
 }
 
 private struct ServerErrorBody: Decodable { let error: String; let code: String? }
@@ -83,6 +88,14 @@ final class APIClient {
     }
 
     private func requestData(_ path: String, method: String, query: [String: String], body: Data?, auth: Bool) async throws -> Data {
+        do { return try await performRequest(path, method: method, query: query, body: body, auth: auth) } catch {
+            // 사용자가 에러를 본 직후엔 리뷰를 묻지 않는다. 사용 기록 전송 실패는 화면에 안 보이니 제외.
+            if path != "/api/v1/events" { await MainActor.run { ReviewPrompt.noteError() } }
+            throw error
+        }
+    }
+
+    private func performRequest(_ path: String, method: String, query: [String: String], body: Data?, auth: Bool) async throws -> Data {
         var comps = URLComponents(url: AppConfig.absolute(path), resolvingAgainstBaseURL: false)!
         if !query.isEmpty { comps.queryItems = (comps.queryItems ?? []) + query.map { URLQueryItem(name: $0.key, value: $0.value) } }
         var req = URLRequest(url: comps.url!)

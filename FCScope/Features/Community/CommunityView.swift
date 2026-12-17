@@ -47,7 +47,8 @@ final class CommunityModel {
 
     func load(reset: Bool = false) async {
         if reset { page = 1; moreFailed = false }
-        if state.value == nil || reset { state = .loading }
+        // 새로고침은 목록을 그대로 둔 채 받는다 — 로딩 상태로 바꾸면 목록이 잠깐 사라졌다
+        if state.value == nil { state = .loading }
         await fetch(page: 1, append: false)
     }
 
@@ -128,6 +129,11 @@ final class CommunityModel {
             state = .loaded(r)
         } catch {
             guard gen == generation else { return }
+            // 당겨서 새로고침 중 요청이 취소되면 "네트워크 연결을 확인해 주세요"가 떴다 — 취소는 오류가 아니다
+            if (error as? APIError)?.isCancelled == true || error is CancellationError {
+                if state.value == nil, !posts.isEmpty { state = .idle }
+                return
+            }
             if append { moreFailed = true } else { state = .failed(error) }
         }
     }
@@ -185,15 +191,23 @@ struct CommunityView: View {
                 .onPreferenceChange(ScrollOffsetKey.self) { y in trackScroll(y) }
                 .onPreferenceChange(AdRowFramesKey.self) { adRowFrames = $0 }
                 .refreshable {
-                    await model.load(reset: true)
+                    // refreshable 의 작업은 화면이 다시 그려지면 취소된다 — 별도 Task 로 끝까지 받는다
+                    await Task { await model.load(reset: true) }.value
                     CMHaptic.selection()
                 }
                 .onChange(of: model.tab) { _, _ in proxy.scrollTo("top", anchor: .top) }
             }
         }
         .background(FC.bg.ignoresSafeArea())
-        .toolbar(.hidden, for: .navigationBar)
+        .toolbarBackground(FC.bg, for: .navigationBar)
         .toolbarBackground(FC.bg, for: .tabBar)
+        .fcTabHeader("커뮤니티") {
+            // 🔍 은 백엔드 검색(q) 전까지 두지 않는다(SPEC 4절)
+            if CommunityAPI.isLoggedIn {
+                Button { showNotifications = true } label: { Image(systemName: "bell") }
+                    .accessibilityLabel("내 글 새 댓글 알림")
+            }
+        }
         // 빈 상태에는 화면 가운데 CTA 가 있다 — 그라디언트 버튼 두 개(CTA + FAB)를 동시에 두지 않는다(QA P2-11)
         .overlay(alignment: .bottomTrailing) { if !showsEmptyState { fab } }
         .overlay(alignment: .top) { CMToast(text: toast) }
@@ -210,7 +224,7 @@ struct CommunityView: View {
             NotificationsSheet { id in showNotifications = false; router.push(.post(id)) }
         }
         .alert("닉네임을 먼저 등록해 주세요", isPresented: $needNickname) {
-            Button("내 정보로 이동") { router.tab = .me }
+            Button("내 정보로 이동") { router.push(.me) }
             Button("취소", role: .cancel) {}
         } message: { Text("커뮤니티에 글을 쓰려면 내 정보 탭에서 닉네임을 등록해야 해요.") }
         .reportDialog(target: $reportTarget) { msg in showToast(msg) } needLogin: { showLogin = true }
@@ -229,25 +243,10 @@ struct CommunityView: View {
         .onChange(of: model.chip) { _, c in savedChip = c ?? "" }
     }
 
-    // MARK: 머리 — 큰 제목 + 🔔 + 1차 탭
+    // MARK: 머리 — 1차 탭(제목·🔔 은 공통 탭 헤더)
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center) {
-                Text("커뮤니티").cmText(24, .bold).kerning(-0.6).foregroundStyle(FC.ink)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer()
-                // 🔍 은 백엔드 검색(q) 전까지 두지 않는다(SPEC 4절)
-                if CommunityAPI.isLoggedIn {
-                    Button { showNotifications = true } label: {
-                        Image(systemName: "bell").font(.system(size: 20, weight: .medium)).foregroundStyle(FC.ink)
-                            .frame(width: 44, height: 44).contentShape(Rectangle())
-                    }
-                    .accessibilityLabel("내 글 새 댓글 알림")
-                }
-            }
-            .padding(.leading, 16).padding(.trailing, 6).padding(.top, 4).frame(minHeight: 52)
-
             HStack(spacing: 22) {
                 ForEach(visibleTabs) { t in tabButton(t) }
                 Spacer(minLength: 0)
@@ -384,7 +383,8 @@ struct CommunityView: View {
                         .onAppear { if p.id == visible.last?.id { Task { await model.loadMore() } } }
                     // 광고 — 3번째 행 뒤(행이 3개 미만이면 마지막 행 뒤), 이후 15행마다. 목록 행 모양의 작은 배너(320×50 · 운영자 결정 2026-10-04)
                     // 첫 슬롯은 첫 화면 안이라 높이를 미리 잡는다(R1). 반복 슬롯도 LazyVStack 이라 늦게 만들어진다 → 예약(R5).
-                    if i == min(2, visible.count - 1) {
+                    // 글이 8개 미만이면 광고를 넣지 않는다 — 글 4개 사이 광고가 "광고만 있는 게시판"으로 보였다(UX 패널 2026-11 R1·R2)
+                    if visible.count >= 8, i == 2 {
                         CompactAdRow(placement: "community_list", reserve: true)
                     } else if i > 2, (i - 2) % 15 == 0 {
                         CompactAdRow(placement: "community_list_more", reserve: true, instance: "\(i)")
@@ -429,8 +429,16 @@ struct CommunityView: View {
         } else if model.hasMore {
             HStack { Spacer(); ProgressView(); Spacer() }.padding(.vertical, 16)
         } else if count > 8 {
-            Text("다 봤어요 👀").cmText(13).foregroundStyle(CM.faint)
+            Text("다 봤어요").cmText(13).foregroundStyle(CM.faint)
                 .frame(maxWidth: .infinity).padding(.vertical, 20)
+        } else {
+            // 글이 적을 때 — 목록 아래가 휑하게 비어 "죽은 게시판"으로 보였다(UX 패널 2026-11 R1~R4). 첫 글을 쓰게 이끈다.
+            VStack(spacing: 10) {
+                Text("아직 글이 많지 않아요").cmText(15, .bold).foregroundStyle(FC.ink)
+                // 버튼은 오른쪽 아래 글쓰기 하나만 — 같은 동작 버튼 두 개가 겹쳤다(UX 패널 R5)
+                Text("스쿼드 평가, 포메이션 고민, 친선전 상대 찾기까지. 오른쪽 아래 글쓰기로 처음 올려 보세요.").cmText(13).foregroundStyle(CM.faint).multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity).padding(.vertical, 28).padding(.horizontal, 24)
         }
     }
 
@@ -508,7 +516,6 @@ struct CommunityView: View {
             .frame(width: fabCollapsed ? 52 : nil, height: 52)
             .background(FC.brand, in: Capsule())
             // 컬러 글로우를 줄였다 — 큰 번짐은 "AI 랜딩" 느낌이었다(디자인 N2)
-            .shadow(color: FC.brandEnd.opacity(0.18), radius: 6, y: 3)
             .contentShape(Capsule())
         }
         .buttonStyle(PressScaleStyle())
