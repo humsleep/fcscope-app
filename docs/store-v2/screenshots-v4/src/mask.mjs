@@ -1,6 +1,6 @@
 // Privacy masks for raw captures: other users' nicknames -> neutral placeholders.
 import { createRequire } from 'module';
-const require = createRequire('/Users/hyukahn/workspace/fcscope/package.json');
+const require = createRequire('/Volumes/PortableSSD/workspace/fcscope-web/package.json');
 const { chromium } = require('playwright');
 import fs from 'fs';
 import path from 'path';

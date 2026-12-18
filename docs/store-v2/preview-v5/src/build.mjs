@@ -2,7 +2,7 @@
 // 1) 배경·자막·화면 마스크를 PNG로 그린다(Pretendard)  2) ffmpeg로 클립 정리 → 합성.
 // usage: node build.mjs   →  ../fcscope-preview-886x1920.mp4
 import { createRequire } from 'module';
-const require = createRequire('/Users/hyukahn/workspace/fcscope/package.json');
+const require = createRequire('/Volumes/PortableSSD/workspace/fcscope-web/package.json');
 const { chromium } = require('playwright');
 import fs from 'fs';
 import path from 'path';

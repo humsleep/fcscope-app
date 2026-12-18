@@ -1,5 +1,5 @@
 import { createRequire } from 'module';
-const require = createRequire('/Users/hyukahn/workspace/fcscope/package.json');
+const require = createRequire('/Volumes/PortableSSD/workspace/fcscope-web/package.json');
 const { chromium } = require('playwright');
 import fs from 'fs';
 const S = process.argv[2], OUTF = process.argv[3];

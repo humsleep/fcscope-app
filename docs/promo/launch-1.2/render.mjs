@@ -3,7 +3,7 @@
 // 재료: ../raw/launch12/clips/{rec,squad,calc}/*.jpg (시뮬레이터 녹화를 30fps 로 뽑은 것),
 //       ../../store-v2/screenshots-v4/src/clean/*.png (다른 이용자 닉네임을 가린 스토어 캡처)
 import { createRequire } from 'module';
-const require = createRequire('/Users/hyukahn/workspace/fcscope/package.json');
+const require = createRequire('/Volumes/PortableSSD/workspace/fcscope-web/package.json');
 const { chromium } = require('playwright');
 import fs from 'fs';
 import path from 'path';

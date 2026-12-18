@@ -1,5 +1,5 @@
 // node render.mjs [prefix] — src/NN-*.html → ../NN-*.png (시트) + ../NN-*-<i>.png (폰 단독)
-import { chromium } from '/Users/hyukahn/workspace/fcscope/node_modules/playwright/index.mjs';
+import { chromium } from '/Volumes/PortableSSD/workspace/fcscope-web/node_modules/playwright/index.mjs';
 import { readdirSync } from 'node:fs';
 const dir = new URL('.', import.meta.url).pathname;
 const only = process.argv[2];

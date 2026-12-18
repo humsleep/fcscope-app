@@ -1,5 +1,5 @@
 import { createRequire } from 'module';
-const require = createRequire('/Users/hyukahn/workspace/fcscope/package.json');
+const require = createRequire('/Volumes/PortableSSD/workspace/fcscope-web/package.json');
 const { chromium } = require('playwright');
 import fs from 'fs';
 import path from 'path';
@@ -7,7 +7,7 @@ import path from 'path';
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const OUT = process.env.OUTDIR || path.resolve(HERE, '..');
 const SHOTS = path.join(HERE, 'clean') + '/';
-const CARDS = '/Users/hyukahn/workspace/fcscope-ios/docs/cards/';
+const CARDS = '/Volumes/PortableSSD/workspace/fcscope-app/docs/cards/';
 const W = 1320, H = 2868, N = 10;
 const only = process.argv[2] ? process.argv[2].split(',') : null;
 const THEMES = {
@@ -61,7 +61,7 @@ function panorama() {
 </svg>`;
 }
 
-const ICON_F = '/Users/hyukahn/workspace/fcscope-ios/docs/store-v2/icon-v3/final/final-1024.png';
+const ICON_F = '/Volumes/PortableSSD/workspace/fcscope-app/docs/store-v2/icon-v3/final/final-1024.png';
 const ICON = fs.existsSync(ICON_F) ? uri(ICON_F) : null;
 const BG = 'data:image/svg+xml;base64,' + Buffer.from(panorama()).toString('base64');
 

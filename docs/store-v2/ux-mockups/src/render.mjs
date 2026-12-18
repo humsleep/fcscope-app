@@ -1,5 +1,5 @@
 // node render.mjs  — src/*.html → ../*.png (Playwright, 웹 저장소 node_modules)
-import { chromium } from '/Users/hyukahn/workspace/fcscope/node_modules/playwright/index.mjs';
+import { chromium } from '/Volumes/PortableSSD/workspace/fcscope-web/node_modules/playwright/index.mjs';
 import { readdirSync } from 'node:fs';
 const dir = new URL('.', import.meta.url).pathname;
 const only = process.argv[2];

@@ -1,7 +1,7 @@
 // "왜 졌을까" 키네틱 쇼츠 — scene.html 을 프레임 단위로 찍어 1080x1920 MP4 로 만든다.
 // 사용: node render.mjs [preview]   (preview = 몇 장만 찍어 확인)
 import { createRequire } from 'module';
-const require = createRequire('/Users/hyukahn/workspace/fcscope/package.json');
+const require = createRequire('/Volumes/PortableSSD/workspace/fcscope-web/package.json');
 const { chromium } = require('playwright');
 import fs from 'fs';
 import path from 'path';

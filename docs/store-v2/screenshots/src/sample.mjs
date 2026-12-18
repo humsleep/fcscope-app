@@ -1,9 +1,9 @@
 import { createRequire } from 'module';
-const require = createRequire('/Users/hyukahn/workspace/fcscope/package.json');
+const require = createRequire('/Volumes/PortableSSD/workspace/fcscope-web/package.json');
 const { chromium } = require('playwright');
 import fs from 'fs';
 const b = await chromium.launch(); const p = await b.newPage();
-const shots='/Users/hyukahn/workspace/fcscope-ios/docs/screenshots/';
+const shots='/Volumes/PortableSSD/workspace/fcscope-app/docs/screenshots/';
 const q = {
  '02-record.png':[[10,10],[10,1500],[150,670],[100,1950],[60,450],[300,1000],[60,1660],[200,2000]],
  '03-match-report.png':[[999,598],[900,598],[60,1165],[120,1100],[300,1500],[1000,630],[400,1165],[700,1165]],

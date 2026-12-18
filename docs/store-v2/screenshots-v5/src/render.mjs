@@ -2,7 +2,7 @@
 // 밝은 크림 바탕 + 잔디 초록 프레임 교차, 큰 헤드라인 + 형광 마커 강조, 화면 일부를 확대해 띄운다.
 // usage: node render.mjs [01,03]   (clean/ 는 mask.mjs 결과)
 import { createRequire } from 'module';
-const require = createRequire('/Users/hyukahn/workspace/fcscope/package.json');
+const require = createRequire('/Volumes/PortableSSD/workspace/fcscope-web/package.json');
 const { chromium } = require('playwright');
 import fs from 'fs';
 import path from 'path';
@@ -14,7 +14,7 @@ const W = 1320, H = 2868;
 const only = process.argv[2] ? process.argv[2].split(',') : null;
 const uri = (f) => 'data:image/png;base64,' + fs.readFileSync(f).toString('base64');
 const FONT = `<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">`;
-const ICON = uri('/Users/hyukahn/workspace/fcscope-ios/FCScope/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png');
+const ICON = uri('/Volumes/PortableSSD/workspace/fcscope-app/FCScope/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png');
 
 // 앱 토큰(Theme.swift 라이트)
 const C = { bg: '#F3F5F0', ink: '#111A14', muted: '#56635A', brand: '#11743C', brandDeep: '#0C5C2F', lime: '#D4F55A', line: '#D5DCD0', tint: '#1E3A8A' };
